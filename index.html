@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CampusLoop — Share campus tools</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; color: #172033; background: #f4f6fa; }
+    header { background: white; border-bottom: 1px solid #e2e6ef; padding: 15px 5%; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    header strong { color: #3157d5; font-size: 22px; }
+    main { max-width: 1100px; margin: auto; padding: 22px 16px; }
+    .hero { background: linear-gradient(120deg, #3157d5, #6547bb); color: white; padding: 30px; border-radius: 20px; }
+    .hero h1 { margin: 0 0 8px; }
+    .hero p { margin: 0; line-height: 1.5; }
+    .stats { margin-top: 14px; font-weight: bold; }
+    .columns { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-top: 16px; }
+    .panel { background: white; border-radius: 18px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 12px #192d5210; }
+    .panel h2 { margin-top: 0; }
+    #items { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
+    .card, .request { border: 1px solid #e0e5ee; border-radius: 14px; padding: 15px; }
+    .card h3 { margin: 12px 0 5px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .emoji { font-size: 30px; }
+    .tag { background: #e4f6eb; color: #17623d; padding: 5px 9px; border-radius: 20px; font-size: 12px; text-transform: capitalize; }
+    .tag.lent, .tag.pending { background: #fff1d8; color: #87560b; }
+    .tag.rejected { background: #fce6e6; color: #9c2626; }
+    .tag.approved { background: #e5edff; color: #2949ab; }
+    .muted { color: #607087; font-size: 14px; line-height: 1.4; }
+    input, select, textarea, button { font: inherit; }
+    input, select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd3e0; border-radius: 9px; margin: 5px 0 11px; }
+    textarea { min-height: 70px; }
+    label { font-size: 14px; font-weight: bold; }
+    button { border: 0; background: #3157d5; color: white; padding: 10px 13px; border-radius: 9px; cursor: pointer; }
+    button:hover { background: #233faa; }
+    button:disabled { background: #a6afbf; cursor: default; }
+    button.secondary { background: #e8ecf5; color: #24324c; }
+    .card button, form button { width: 100%; margin-top: 5px; }
+    .request { margin: 10px 0; }
+    .request p { margin: 8px 0; }
+    .actions { display: flex; gap: 8px; margin-top: 10px; }
+    footer { text-align: center; color: #607087; padding: 10px 16px 30px; font-size: 13px; }
+    @media (max-width: 720px) {
+      .columns { grid-template-columns: 1fr; }
+      header { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>🔄 CampusLoop</strong>
+    <label>
+      Demo student:
+      <select id="student">
+        <option value="Meera">Meera</option>
+        <option value="Aarav">Aarav</option>
+      </select>
+    </label>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Borrow what you need. Share what you have.</h1>
+      <p>Help campus equipment get used again instead of sitting unused.</p>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <div class="columns">
+      <section class="panel">
+        <h2>Available campus tools</h2>
+        <input id="search" type="search" placeholder="Search calculators, drawing tools, electronics...">
+        <div id="items"></div>
+      </section>
+
+      <section class="panel">
+        <h2>List an item</h2>
+        <form id="new-item">
+          <label>Item name
+            <input name="name" maxlength="80" required placeholder="e.g. Mini drafter">
+          </label>
+          <label>Category
+            <select name="category">
+              <option>Calculator</option>
+              <option>Drawing</option>
+              <option>Electronics</option>
+              <option>Other</option>
+            </select>
+          </label>
+          <label>Condition
+            <select name="condition">
+              <option>Good</option>
+              <option>Like new</option>
+              <option>Usable</option>
+            </select>
+          </label>
+          <label>Public campus pickup spot
+            <input name="location" maxlength="60" required placeholder="e.g. Library entrance">
+          </label>
+          <label>Details
+            <textarea name="description" maxlength="160" placeholder="What should borrowers know?"></textarea>
+          </label>
+          <button type="submit">Add listing</button>
+        </form>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="top">
+        <h2>Borrowing requests</h2>
+        <button id="reset" class="secondary" type="button">Reset demo</button>
+      </div>
+      <div id="requests"></div>
+    </section>
+  </main>
+
+  <footer>Student project prototype · No real accounts, payments, or shared online database</footer>
+
+  <script>
+    const KEY = "campusloop-demo-v1";
+
+    function starterData() {
+      return {
+        items: [
+          { id: 1, owner: "Aarav", name: "Scientific calculator", category: "Calculator",
+            condition: "Good", location: "Library entrance",
+            description: "fx-991EX; working properly.", borrowed: false },
+          { id: 2, owner: "Meera", name: "Mini drafter", category: "Drawing",
+            condition: "Good", location: "Drawing lab entrance",
+            description: "Useful for engineering drawing.", borrowed: false },
+          { id: 3, owner: "Aarav", name: "Breadboard kit", category: "Electronics",
+            condition: "Usable", location: "Block B lobby",
+            description: "Breadboard and jumper wires.", borrowed: false }
+        ],
+        requests: []
+      };
+    }
+
+    let db;
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY));
+      db = saved && Array.isArray(saved.items) && Array.isArray(saved.requests)
+        ? saved : starterData();
+    } catch {
+      db = starterData();
+    }
+
+    const student = document.querySelector("#student");
+    const search = document.querySelector("#search");
+    let me = student.value;
+
+    function safe(value) {
+      return String(value).replace(/[&<>"']/g, character => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;",
+        '"': "&quot;", "'": "&#39;"
+      }[character]));
+    }
+
+    function dateAfter(days = 0) {
+      const date = new Date();
+      date.setDate(date.getDate() + days);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    }
+
+    function icon(category) {
+      return { Calculator: "🧮", Drawing: "📐", Electronics: "🔌", Other: "🧰" }[category] || "🧰";
+    }
+
+    function save() {
+      localStorage.setItem(KEY, JSON.stringify(db));
+      render();
+    }
+
+    function render() {
+      const available = db.items.filter(item => !item.borrowed).length;
+      const completed = db.requests.filter(request => request.status === "returned").length;
+      document.querySelector("#stats").textContent =
+        `${available} items available · ${completed} completed loans`;
+
+      const query = search.value.trim().toLowerCase();
+      const matches = db.items.filter(item =>
+        `${item.name} ${item.category}`.toLowerCase().includes(query)
+      );
+
+      document.querySelector("#items").innerHTML = matches.length
+        ? matches.map(item => {
+            const pending = db.requests.some(request =>
+              request.itemId === item.id &&
+              request.borrower === me &&
+              request.status === "pending"
+            );
+
+            let action;
+            if (item.owner === me) {
+              action = `<button disabled>Your listing</button>`;
+            } else if (item.borrowed) {
+              action = `<button disabled>Currently on loan</button>`;
+            } else if (pending) {
+              action = `<button disabled>Request pending</button>`;
+            } else {
+              action = `
+                <label>Return by
+                  <input id="due-${item.id}" type="date"
+                    min="${dateAfter()}" value="${dateAfter(3)}">
+                </label>
+                <button data-action="request" data-id="${item.id}">Request item</button>`;
+            }
+
+            return `
+              <article class="card">
+                <div class="top">
+                  <span class="emoji">${icon(item.category)}</span>
+                  <span class="tag ${item.borrowed ? "lent" : ""}">
+                    ${item.borrowed ? "On loan" : "Available"}
+                  </span>
+                </div>
+                <h3>${safe(item.name)}</h3>
+                <p class="muted">Owner: ${safe(item.owner)} · ${safe(item.condition)}</p>
+                <p class="muted">Pickup: ${safe(item.location)}</p>
+                <p>${safe(item.description)}</p>
+                ${action}
+              </article>`;
+          }).join("")
+        : `<p class="muted">No items match your search.</p>`;
+
+      const myRequests = db.requests
+        .filter(request => request.owner === me || request.borrower === me)
+        .slice().reverse();
+
+      document.querySelector("#requests").innerHTML = myRequests.length
+        ? myRequests.map(request => {
+            const item = db.items.find(entry => entry.id === request.itemId);
+            const controls = request.owner === me && request.status === "pending"
+              ? `<div class="actions">
+                   <button data-action="approve" data-id="${request.id}">Approve & hand over</button>
+                   <button class="secondary" data-action="reject" data-id="${request.id}">Decline</button>
+                 </div>`
+              : request.owner === me && request.status === "approved"
+                ? `<button data-action="return" data-id="${request.id}">Confirm item returned</button>`
+                : "";
+
+            return `
+              <div class="request">
+                <div class="top">
+                  <strong>${safe(item ? item.name : "Item")}</strong>
+                  <span class="tag ${safe(request.status)}">${safe(request.status)}</span>
+                </div>
+                <p class="muted">
+                  ${request.owner === me
+                    ? `Borrower: ${safe(request.borrower)}`
+                    : `Owner: ${safe(request.owner)}`}
+                  · Return by ${safe(request.due)}
+                </p>
+                ${controls}
+              </div>`;
+          }).join("")
+        : `<p class="muted">No requests yet. Request an item to see the lending process.</p>`;
+    }
+
+    student.addEventListener("change", () => {
+      me = student.value;
+      render();
+    });
+
+    search.addEventListener("input", render);
+
+    document.querySelector("#new-item").addEventListener("submit", event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const values = new FormData(form);
+      const name = String(values.get("name") || "").trim();
+      const location = String(values.get("location") || "").trim();
+
+      if (!name || !location) return;
+
+      db.items.unshift({
+        id: Date.now(),
+        owner: me,
+        name,
+        category: String(values.get("category")),
+        condition: String(values.get("condition")),
+        location,
+        description: String(values.get("description") || "").trim(),
+        borrowed: false
+      });
+
+      form.reset();
+      save();
+    });
+
+    document.addEventListener("click", event => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+
+      const action = button.dataset.action;
+      const id = Number(button.dataset.id);
+
+      if (action === "request") {
+        const item = db.items.find(entry => entry.id === id);
+        const due = document.querySelector(`#due-${id}`)?.value;
+
+        if (!item || item.owner === me || item.borrowed) return;
+        if (!due || due < dateAfter()) {
+          alert("Choose a valid return date.");
+          return;
+        }
+
+        const alreadyPending = db.requests.some(request =>
+          request.itemId === id && request.borrower === me &&
+          request.status === "pending"
+        );
+        if (alreadyPending) return;
+
+        db.requests.push({
+          id: Date.now(),
+          itemId: id,
+          owner: item.owner,
+          borrower: me,
+          due,
+          status: "pending"
+        });
+        save();
+        return;
+      }
+
+      const request = db.requests.find(entry => entry.id === id);
+      if (!request || request.owner !== me) return;
+
+      const item = db.items.find(entry => entry.id === request.itemId);
+      if (!item) return;
+
+      if (action === "approve" && request.status === "pending") {
+        if (item.borrowed) {
+          alert("This item is already on loan.");
+          return;
+        }
+        request.status = "approved";
+        item.borrowed = true;
+
+        // The same item cannot be given to two borrowers at once.
+        db.requests.forEach(other => {
+          if (other.itemId === item.id && other.id !== request.id &&
+              other.status === "pending") {
+            other.status = "rejected";
+          }
+        });
+      } else if (action === "reject" && request.status === "pending") {
+        request.status = "rejected";
+      } else if (action === "return" && request.status === "approved") {
+        request.status = "returned";
+        item.borrowed = false;
+      } else {
+        return;
+      }
+
+      save();
+    });
+
+    document.querySelector("#reset").addEventListener("click", () => {
+      if (!confirm("Erase your demo changes and start again?")) return;
+      db = starterData();
+      me = "Meera";
+      student.value = me;
+      search.value = "";
+      save();
+    });
+
+    render();
+  </script>
+</body>
+</html>
