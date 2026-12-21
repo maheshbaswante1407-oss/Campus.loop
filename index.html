@@ -1,289 +1,344 @@
-<!DOCTYPE html>
+import html
+import json
+import sqlite3
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+DB_PATH = "campus_loop.db"
+HOST = "127.0.0.1"
+PORT = 8000
+
+CATEGORIES = ["All", "Drawing", "Electronics", "Lab Gear", "Books"]
+
+SEED_ITEMS = [
+    ("Drafting Board & T-Square", "Drawing", 25, 100, "MGM Drawing Hall", "Available"),
+    ("Scientific Calculator (fx-991ES)", "Electronics", 15, 80, "AIML Block", "Available"),
+    ("Lab Apron (Size M)", "Lab Gear", 20, 60, "Chemistry Wing", "Available"),
+    ("Graphic Tablet Pad", "Drawing", 40, 200, "Design Studio", "Available"),
+]
+
+
+def get_conn():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with get_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                daily_rate INTEGER NOT NULL,
+                deposit INTEGER NOT NULL,
+                location TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Available'
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS rentals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_id INTEGER NOT NULL,
+                renter_name TEXT NOT NULL,
+                days INTEGER NOT NULL,
+                total_cost INTEGER NOT NULL,
+                FOREIGN KEY (item_id) REFERENCES items(id)
+            )
+            """
+        )
+        count = conn.execute("SELECT COUNT(*) AS c FROM items").fetchone()["c"]
+        if count == 0:
+            conn.executemany(
+                """
+                INSERT INTO items (name, category, daily_rate, deposit, location, status)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                SEED_ITEMS,
+            )
+
+
+def render_page(search="", category="All", message="", calc_preview=None):
+    category = category if category in CATEGORIES else "All"
+    query = "SELECT * FROM items WHERE 1=1"
+    params = []
+
+    if search.strip():
+        query += " AND (LOWER(name) LIKE ? OR LOWER(location) LIKE ?)"
+        like = f"%{search.strip().lower()}%"
+        params.extend([like, like])
+
+    if category != "All":
+        query += " AND category = ?"
+        params.append(category)
+
+    query += " ORDER BY id DESC"
+
+    with get_conn() as conn:
+        items = conn.execute(query, params).fetchall()
+        rentals = conn.execute(
+            """
+            SELECT r.id, r.renter_name, r.days, r.total_cost, i.name AS item_name
+            FROM rentals r
+            JOIN items i ON r.item_id = i.id
+            ORDER BY r.id DESC
+            LIMIT 10
+            """
+        ).fetchall()
+
+    category_links = []
+    for cat in CATEGORIES:
+        qs = urllib.parse.urlencode({"q": search, "category": cat})
+        active = "active" if cat == category else ""
+        category_links.append(
+            f'<a class="pill {active}" href="/?{html.escape(qs)}">{html.escape(cat)}</a>'
+        )
+
+    cards = []
+    for item in items:
+        available = item["status"] == "Available"
+        badge_class = "ok" if available else "busy"
+        action_html = (
+            f"""
+            <form method="POST" action="/rent" class="rent-form">
+                <input type="hidden" name="item_id" value="{item['id']}">
+                <input type="text" name="renter_name" placeholder="Your name / roll no." required>
+                <input type="number" name="days" min="1" max="30" value="2" required>
+                <button type="submit">Rent Now</button>
+            </form>
+            """
+            if available
+            else '<div class="muted">Currently Rented</div>'
+        )
+        cards.append(
+            f"""
+            <article class="card">
+                <div class="card-top">
+                    <span class="tag">{html.escape(item['category'])}</span>
+                    <span class="status {badge_class}">{html.escape(item['status'])}</span>
+                </div>
+                <h3>{html.escape(item['name'])}</h3>
+                <p class="meta">Pickup: {html.escape(item['location'])}</p>
+                <p class="price">₹{item['daily_rate']}/day · Deposit ₹{item['deposit']}</p>
+                {action_html}
+            </article>
+            """
+        )
+
+    cards_html = "\n".join(cards) if cards else '<p class="empty">No matching gear found.</p>'
+
+    rentals_rows = []
+    for r in rentals:
+        rentals_rows.append(
+            f"<li><strong>{html.escape(r['item_name'])}</strong> — {html.escape(r['renter_name'])} "
+            f"({r['days']}d, ₹{r['total_cost']} total incl. deposit)</li>"
+        )
+    rentals_html = "\n".join(rentals_rows) if rentals_rows else "<li>No active rentals yet.</li>"
+
+    msg_html = f'<div class="banner">{html.escape(message)}</div>' if message else ""
+    calc_html = ""
+    if calc_preview:
+        calc_html = (
+            f'<div class="calc-result">Estimate for <strong>{calc_preview["days"]}</strong> days: '
+            f'Rental ₹{calc_preview["rental"]} + Deposit ₹{calc_preview["deposit"]} = '
+            f'<strong>₹{calc_preview["total"]}</strong></div>'
+        )
+
+    return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Campus.loop — Student Gear Rental</title>
-<style>
-  :root {
-    --bg: #0f172a;
-    --surface: #1e293b;
-    --surface-2: #334155;
-    --primary: #38bdf8;
-    --primary-dark: #0284c7;
-    --accent: #22c55e;
-    --danger: #ef4444;
-    --text: #f8fafc;
-    --muted: #94a3b8;
-    --border: rgba(255,255,255,0.08);
-    --radius: 16px;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    padding-bottom: 84px;
-    min-height: 100vh;
-  }
-  header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    background: rgba(15, 23, 42, 0.92);
-    backdrop-filter: blur(12px);
-    padding: 14px 16px 10px;
-    border-bottom: 1px solid var(--border);
-  }
-  .topbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-  .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
-  .brand span { color: var(--primary); }
-  .badge {
-    font-size: 11px;
-    font-weight: 700;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(56,189,248,0.15);
-    color: var(--primary);
-  }
-  .search-box {
-    width: 100%;
-    padding: 12px 14px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text);
-    font-size: 15px;
-    outline: none;
-  }
-  .search-box::placeholder { color: var(--muted); }
-  .chips {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    padding: 12px 16px 4px;
-    scrollbar-width: none;
-  }
-  .chips::-webkit-scrollbar { display: none; }
-  .chip {
-    flex: 0 0 auto;
-    padding: 8px 14px;
-    border-radius: 999px;
-    background: var(--surface);
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 600;
-    border: 1px solid var(--border);
-    cursor: pointer;
-  }
-  .chip.active {
-    background: var(--primary);
-    color: #0f172a;
-    border-color: var(--primary);
-  }
-  main { padding: 12px 16px; max-width: 720px; margin: 0 auto; }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 12px;
-  }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .emoji {
-    font-size: 32px;
-    width: 52px;
-    height: 52px;
-    border-radius: 14px;
-    background: rgba(255,255,255,0.05);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .cat-tag {
-    font-size: 11px;
-    color: var(--primary);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-  }
-  .title { font-size: 15px; font-weight: 700; line-height: 1.3; }
-  .meta { font-size: 12px; color: var(--muted); }
-  .price-row { display: flex; justify-content: space-between; align-items: baseline; }
-  .price { font-size: 16px; font-weight: 800; color: var(--accent); }
-  .deposit { font-size: 11px; color: var(--muted); }
-  .btn {
-    width: 100%;
-    padding: 11px 12px;
-    border: none;
-    border-radius: 12px;
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: transform 0.1s;
-  }
-  .btn:active { transform: scale(0.97); }
-  .btn-primary { background: var(--primary); color: #0f172a; }
-  .btn-secondary { background: var(--surface-2); color: var(--text); }
-  .btn-danger { background: rgba(239,68,68,0.18); color: #fca5a5; }
-  .empty {
-    text-align: center;
-    padding: 40px 20px;
-    color: var(--muted);
-    background: var(--surface);
-    border-radius: var(--radius);
-    border: 1px dashed var(--border);
-  }
-  .rental-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px;
-    margin-bottom: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .rental-top { display: flex; justify-content: space-between; align-items: center; }
-  .status-pill {
-    font-size: 11px;
-    font-weight: 700;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: rgba(34,197,94,0.18);
-    color: #86efac;
-  }
-  .nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 30;
-    background: rgba(15, 23, 42, 0.96);
-    backdrop-filter: blur(14px);
-    border-top: 1px solid var(--border);
-    display: flex;
-    justify-content: space-around;
-    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
-  }
-  .nav-btn {
-    flex: 1;
-    background: none;
-    border: none;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 6px 0;
-    cursor: pointer;
-  }
-  .nav-btn .ico { font-size: 20px; }
-  .nav-btn.active { color: var(--primary); }
-  .overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background: rgba(0,0,0,0.65);
-    display: none;
-    align-items: flex-end;
-    justify-content: center;
-  }
-  .overlay.open { display: flex; }
-  .sheet {
-    width: 100%;
-    max-width: 520px;
-    background: var(--surface);
-    border-radius: 22px 22px 0 0;
-    padding: 20px 18px 26px;
-    border-top: 1px solid var(--border);
-    max-height: 90vh;
-    overflow-y: auto;
-  }
-  .handle {
-    width: 42px;
-    height: 4px;
-    background: var(--surface-2);
-    border-radius: 999px;
-    margin: 0 auto 14px;
-  }
-  .sheet h2 { font-size: 18px; margin-bottom: 12px; }
-  .field { margin-bottom: 12px; }
-  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
-  .field input, .field select {
-    width: 100%;
-    padding: 12px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text);
-    font-size: 15px;
-    outline: none;
-  }
-  .calc-box {
-    background: var(--bg);
-    border-radius: 12px;
-    padding: 12px;
-    margin: 12px 0;
-    font-size: 14px;
-  }
-  .calc-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
-  .calc-row.total { font-weight: 800; font-size: 16px; color: var(--accent); border-top: 1px solid var(--border); padding-top: 8px; margin-bottom: 0; }
-  .toast {
-    position: fixed;
-    bottom: 92px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #10b981;
-    color: #052e16;
-    font-weight: 700;
-    font-size: 13px;
-    padding: 10px 18px;
-    border-radius: 999px;
-    z-index: 60;
-    display: none;
-    box-shadow: 0 8px 20px rgba(0,0,0,0.4);
-  }
-  .toast.show { display: block; }
-  .hidden { display: none !important; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Campus.loop (Python)</title>
+  <style>
+    body {{ font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }}
+    .wrap {{ max-width: 960px; margin: 0 auto; padding: 20px; }}
+    h1 {{ margin: 0 0 4px; }}
+    .sub {{ color: #94a3b8; margin: 0 0 18px; }}
+    .banner {{ background: #14532d; border: 1px solid #22c55e; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }}
+    .panel {{ background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-bottom: 18px; }}
+    .row {{ display: flex; flex-wrap: wrap; gap: 10px; }}
+    input, select, button {{ padding: 9px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; }}
+    button {{ background: #2563eb; border-color: #2563eb; font-weight: 600; cursor: pointer; }}
+    .pills {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }}
+    .pill {{ text-decoration: none; color: #cbd5e1; background: #0f172a; border: 1px solid #334155; padding: 6px 12px; border-radius: 999px; font-size: 14px; }}
+    .pill.active {{ background: #2563eb; border-color: #2563eb; color: #fff; }}
+    .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }}
+    .card {{ background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }}
+    .card-top {{ display: flex; justify-content: space-between; align-items: center; }}
+    .tag {{ font-size: 12px; background: #334155; padding: 3px 8px; border-radius: 6px; }}
+    .status {{ font-size: 12px; font-weight: 600; }}
+    .status.ok {{ color: #4ade80; }}
+    .status.busy {{ color: #f87171; }}
+    .meta, .price {{ margin: 0; color: #cbd5e1; font-size: 14px; }}
+    .rent-form {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }}
+    .rent-form input[type="text"] {{ flex: 1 1 120px; }}
+    .rent-form input[type="number"] {{ width: 70px; }}
+    .calc-result {{ margin-top: 10px; color: #93c5fd; }}
+    ul {{ margin: 8px 0 0; padding-left: 18px; }}
+  </style>
 </head>
 <body>
+  <div class="wrap">
+    <h1>Campus.loop</h1>
+    <p class="sub">Peer-to-peer student gear rental — Python + SQLite prototype</p>
 
-<header>
-  <div class="topbar">
-    <div class="brand">Campus<span>.loop</span></div>
-    <div class="badge" id="countBadge">0 items</div>
+    {msg_html}
+
+    <section class="panel">
+      <form method="GET" action="/" class="row">
+        <input type="text" name="q" value="{html.escape(search)}" placeholder="Search apron, calculator, block..." style="flex:1;min-width:200px;">
+        <input type="hidden" name="category" value="{html.escape(category)}">
+        <button type="submit">Search</button>
+        <a href="/" class="pill">Reset</a>
+      </form>
+      <div class="pills">{''.join(category_links)}</div>
+    </section>
+
+    <section class="panel">
+      <h2>+ List Gear</h2>
+      <form method="POST" action="/add" class="row">
+        <input type="text" name="name" placeholder="Item name" required>
+        <select name="category">
+          <option>Drawing</option>
+          <option>Electronics</option>
+          <option>Lab Gear</option>
+          <option>Books</option>
+        </select>
+        <input type="number" name="daily_rate" min="1" placeholder="Rate/day (₹)" required>
+        <input type="number" name="deposit" min="0" placeholder="Deposit (₹)" required>
+        <input type="text" name="location" placeholder="Campus pickup spot" required>
+        <button type="submit">Add Item</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Quick Rental Calculator</h2>
+      <form method="POST" action="/calc" class="row">
+        <input type="number" name="daily_rate" min="1" value="25" required>
+        <input type="number" name="deposit" min="0" value="100" required>
+        <input type="number" name="days" min="1" max="30" value="3" required>
+        <button type="submit">Calculate</button>
+      </form>
+      {calc_html}
+    </section>
+
+    <section class="grid">
+      {cards_html}
+    </section>
+
+    <section class="panel" style="margin-top:18px;">
+      <h2>Recent Rentals</h2>
+      <ul>{rentals_html}</ul>
+    </section>
   </div>
-  <input id="searchInput" class="search-box" type="search" placeholder="Search apron, calculator, drafter...">
-</header>
+</body>
+</html>
+"""
 
-<div class="chips" id="chipBar"></div>
 
-<main>
-  <section id="exploreView">
-    <div class="grid" id="itemGrid"></div>
-  </section>
+class CampusLoopHandler(BaseHTTPRequestHandler):
+    def _send_html(self, body, status=200):
+        data = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
-  <section id="rentalsView" class="hidden">
-    <h2 style="font-size:18px; margin-bottom:12px;">My Active Rentals</h2>
-    <div id="rentalsList"></div>
-  </section>
+    def _redirect(self, location):
+        self.send_response(303)
+        self.send_header("Location", location)
+        self.end_headers()
 
-  <section id="profileView" class="hidden">
-    <div class="rental-card">
-      <h2 style="font-size:1
+    def _read_form(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length).decode("utf-8")
+        parsed = urllib.parse.parse_qs(raw)
+        return {k: v[0] for k, v in parsed.items()}
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        search = qs.get("q", [""])[0]
+        category = qs.get("category", ["All"])[0]
+        msg = qs.get("msg", [""])[0]
+        self._send_html(render_page(search=search, category=category, message=msg))
+
+    def do_POST(self):
+        form = self._read_form()
+
+        if self.path == "/add":
+            name = form.get("name", "").strip()
+            category = form.get("category", "Drawing")
+            daily_rate = max(1, int(form.get("daily_rate", "1")))
+            deposit = max(0, int(form.get("deposit", "0")))
+            location = form.get("location", "Campus").strip()
+            if name:
+                with get_conn() as conn:
+                    conn.execute(
+                        """
+                        INSERT INTO items (name, category, daily_rate, deposit, location, status)
+                        VALUES (?, ?, ?, ?, ?, 'Available')
+                        """,
+                        (name, category, daily_rate, deposit, location),
+                    )
+            self._redirect("/?msg=" + urllib.parse.quote("Item listed!"))
+            return
+
+        if self.path == "/rent":
+            item_id = int(form.get("item_id", "0"))
+            renter = form.get("renter_name", "Student").strip() or "Student"
+            days = max(1, min(30, int(form.get("days", "1"))))
+            with get_conn() as conn:
+                item = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+                if item and item["status"] == "Available":
+                    total = item["daily_rate"] * days + item["deposit"]
+                    conn.execute(
+                        """
+                        INSERT INTO rentals (item_id, renter_name, days, total_cost)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (item_id, renter, days, total),
+                    )
+                    conn.execute(
+                        "UPDATE items SET status = 'Rented' WHERE id = ?",
+                        (item_id,),
+                    )
+                    msg = f"Booked {item['name']} for {days}d (₹{total} incl. deposit)."
+                else:
+                    msg = "Item unavailable."
+            self._redirect("/?msg=" + urllib.parse.quote(msg))
+            return
+
+        if self.path == "/calc":
+            rate = max(1, int(form.get("daily_rate", "1")))
+            deposit = max(0, int(form.get("deposit", "0")))
+            days = max(1, min(30, int(form.get("days", "1"))))
+            rental = rate * days
+            preview = {
+                "days": days,
+                "rental": rental,
+                "deposit": deposit,
+                "total": rental + deposit,
+            }
+            self._send_html(render_page(calc_preview=preview))
+            return
+
+        self._send_html("Not found", status=404)
+
+
+if __name__ == "__main__":
+    init_db()
+    server = HTTPServer((HOST, PORT), CampusLoopHandler)
+    print(f"Campus.loop running at http://{HOST}:{PORT}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
