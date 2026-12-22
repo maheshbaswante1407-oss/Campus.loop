@@ -94,4 +94,513 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 16px
+      padding: 16px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 11px;
+    }
+
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text);
+      margin-top: 5px;
+      font-size: 0.94rem;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      color: #fff;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    button:hover { opacity: 0.94; transform: translateY(-1px); }
+    button.secondary {
+      width: auto;
+      margin-top: 0;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 600;
+    }
+    button.return-btn {
+      width: auto;
+      margin-top: 0;
+      background: var(--ok);
+      color: #052e16;
+    }
+    button.rent-btn {
+      width: auto;
+      margin-top: 0;
+    }
+    button.del-btn {
+      width: auto;
+      margin-top: 0;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+      padding: 8px 10px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .controls input { flex: 1 1 220px; margin-top: 0; }
+    .controls select { flex: 0 1 170px; margin-top: 0; }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .chip {
+      width: auto;
+      margin-top: 0;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      background: rgba(30, 41, 59, 0.78);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-weight: 600;
+    }
+    .chip.active {
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      color: #fff;
+      border-color: transparent;
+    }
+
+    .items-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .item {
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.72);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+    .avail { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+    .rented { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+
+    .meta {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.45;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .actions-left {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .actions input.days-input {
+      width: 72px;
+      margin-top: 0;
+      padding: 8px 10px;
+    }
+    .calc-label {
+      font-size: 0.85rem;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 28px 12px;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 99;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>Campus.loop</h1>
+        <div class="muted">Peer-to-peer campus gear rental hub</div>
+      </div>
+      <div class="header-actions">
+        <button id="exportBtn" type="button" class="secondary">Export JSON</button>
+        <button id="resetBtn" type="button" class="secondary">Reset Demo Data</button>
+      </div>
+    </header>
+
+    <section class="stats">
+      <div class="stat">
+        <div class="muted">Total Listings</div>
+        <div id="statTotal" class="val">0</div>
+      </div>
+      <div class="stat">
+        <div class="muted">Available Now</div>
+        <div id="statAvail" class="val" style="color:#86efac;">0</div>
+      </div>
+      <div class="stat">
+        <div class="muted">Currently Rented</div>
+        <div id="statRented" class="val" style="color:#fcd34d;">0</div>
+      </div>
+      <div class="stat">
+        <div class="muted">Est. Active Value</div>
+        <div id="statValue" class="val" style="color:#38bdf8;">₹0</div>
+      </div>
+    </section>
+
+    <main class="layout">
+      <form id="gearForm" class="card">
+        <h2 style="margin:0 0 4px;font-size:1.12rem;">+ List Equipment</h2>
+        <div class="muted">Instant local save via browser storage</div>
+
+        <label for="name">Gear name</label>
+        <input id="name" required placeholder="e.g. Lab Apron (M)" />
+
+        <label for="category">Category</label>
+        <select id="category">
+          <option>Drawing</option>
+          <option>Electronics</option>
+          <option>Lab Gear</option>
+          <option>Books</option>
+          <option>Sports</option>
+        </select>
+
+        <div class="row-2">
+          <div>
+            <label for="rate">Rate / day (₹)</label>
+            <input id="rate" type="number" min="1" value="20" required />
+          </div>
+          <div>
+            <label for="deposit">Deposit (₹)</label>
+            <input id="deposit" type="number" min="0" value="80" required />
+          </div>
+        </div>
+
+        <label for="spot">Pickup spot</label>
+        <input id="spot" required placeholder="e.g. AIML Block" />
+
+        <button type="submit" style="margin-top:16px;">Publish Listing</button>
+      </form>
+
+      <section class="card">
+        <div class="controls">
+          <input id="search" type="search" placeholder="Search gear, category, or pickup spot..." />
+          <select id="statusFilter">
+            <option value="all">All Status</option>
+            <option value="available">Available Only</option>
+            <option value="rented">Rented Only</option>
+          </select>
+        </div>
+
+        <div id="chips" class="chips"></div>
+        <div id="items" class="items-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const STORAGE_KEY = "campus_loop_hub_v1";
+    const CATEGORIES = ["All", "Drawing", "Electronics", "Lab Gear", "Books", "Sports"];
+
+    const SEED = [
+      { id: 1, name: "Drafting Board & T-Square", category: "Drawing", rate: 25, deposit: 100, spot: "Drawing Hall", rentedTo: "", days: 2 },
+      { id: 2, name: "Scientific Calculator fx-991", category: "Electronics", rate: 15, deposit: 80, spot: "AIML Block", rentedTo: "", days: 2 },
+      { id: 3, name: "Cotton Lab Apron (M)", category: "Lab Gear", rate: 20, deposit: 60, spot: "Chemistry Wing", rentedTo: "", days: 1 },
+      { id: 4, name: "Engineering Maths Reference", category: "Books", rate: 10, deposit: 50, spot: "Central Library", rentedTo: "Aarav (Roll 214)", days: 3 }
+    ];
+
+    let activeCat = "All";
+    let searchQuery = "";
+    let statusFilter = "all";
+    let gear = loadGear();
+
+    function loadGear() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (Array.isArray(parsed) && parsed.length) return parsed;
+      } catch (_) {}
+      return JSON.parse(JSON.stringify(SEED));
+    }
+
+    function saveGear() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(gear));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function renderStats() {
+      const total = gear.length;
+      const rented = gear.filter((g) => Boolean(g.rentedTo)).length;
+      const avail = total - rented;
+      const activeValue = gear
+        .filter((g) => Boolean(g.rentedTo))
+        .reduce((sum, g) => sum + g.rate * (g.days || 1) + g.deposit, 0);
+
+      document.getElementById("statTotal").textContent = String(total);
+      document.getElementById("statAvail").textContent = String(avail);
+      document.getElementById("statRented").textContent = String(rented);
+      document.getElementById("statValue").textContent = `₹${activeValue}`;
+    }
+
+    function renderChips() {
+      const wrap = document.getElementById("chips");
+      wrap.innerHTML = "";
+      CATEGORIES.forEach((cat) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip" + (cat === activeCat ? " active" : "");
+        btn.textContent = cat;
+        btn.onclick = () => {
+          activeCat = cat;
+          renderChips();
+          renderItems();
+        };
+        wrap.appendChild(btn);
+      });
+    }
+
+    function renderItems() {
+      renderStats();
+      const list = document.getElementById("items");
+      const q = searchQuery.trim().toLowerCase();
+
+      const filtered = gear.filter((g) => {
+        const catOk = activeCat === "All" || g.category === activeCat;
+        const isRented = Boolean(g.rentedTo);
+        const statusOk =
+          statusFilter === "all" ||
+          (statusFilter === "available" && !isRented) ||
+          (statusFilter === "rented" && isRented);
+        const textOk =
+          !q ||
+          g.name.toLowerCase().includes(q) ||
+          g.category.toLowerCase().includes(q) ||
+          g.spot.toLowerCase().includes(q) ||
+          (g.rentedTo && g.rentedTo.toLowerCase().includes(q));
+        return catOk && statusOk && textOk;
+      });
+
+      if (!filtered.length) {
+        list.innerHTML = `<div class="empty">No gear matches your current filters.</div>`;
+        return;
+      }
+
+      list.innerHTML = "";
+      filtered.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "item";
+        const isRented = Boolean(item.rentedTo);
+        const days = Math.max(1, Math.min(30, Number(item.days) || 2));
+        const total = item.rate * days + item.deposit;
+
+        card.innerHTML = `
+          <div class="row">
+            <strong style="font-size:1.02rem;">${escapeHtml(item.name)}</strong>
+            <span class="badge ${isRented ? "rented" : "avail"}">
+              ${isRented ? `Rented · ${escapeHtml(item.rentedTo)}` : "Available"}
+            </span>
+          </div>
+          <div class="meta">
+            ${escapeHtml(item.category)} · Pickup: <strong>${escapeHtml(item.spot)}</strong><br/>
+            ₹${item.rate}/day · Refundable deposit ₹${item.deposit}
+            ${isRented ? ` · Booked for ${days}d (₹${total})` : ""}
+          </div>
+          <div class="actions">
+            <div class="actions-left">
+              ${
+                isRented
+                  ? `<button type="button" class="return-btn" data-action="return">Mark Returned</button>`
+                  : `
+                    <input type="number" min="1" max="30" value="${days}" aria-label="Rental days" class="days-input" />
+                    <span class="calc-label">Total: ₹${total}</span>
+                    <button type="button" class="rent-btn" data-action="rent">Rent Gear</button>
+                  `
+              }
+            </div>
+            <button type="button" class="del-btn" data-action="delete" title="Remove listing">Delete</button>
+          </div>
+        `;
+
+        if (isRented) {
+          card.querySelector('[data-action="return"]').onclick = () => {
+            item.rentedTo = "";
+            saveGear();
+            renderItems();
+            showToast(`Marked "${item.name}" as returned`);
+          };
+        } else {
+          const daysEl = card.querySelector(".days-input");
+          const calcEl = card.querySelector(".calc-label");
+          daysEl.oninput = () => {
+            const d = Math.max(1, Math.min(30, Number(daysEl.value) || 1));
+            calcEl.textContent = `Total: ₹${item.rate * d + item.deposit}`;
+          };
+          card.querySelector('[data-action="rent"]').onclick = () => {
+            const d = Math.max(1, Math.min(30, Number(daysEl.value) || 1));
+            const renter = prompt("Enter renter name / roll number:", "Mahesh (411)");
+            if (!renter || !renter.trim()) return;
+            item.rentedTo = renter.trim();
+            item.days = d;
+            saveGear();
+            renderItems();
+            showToast(`Booked for ${d}d — ₹${item.rate * d + item.deposit}`);
+          };
+        }
+
+        card.querySelector('[data-action="delete"]').onclick = () => {
+          gear = gear.filter((g) => g.id !== item.id);
+          saveGear();
+          renderItems();
+          showToast(`Removed "${item.name}"`);
+        };
+
+        list.appendChild(card);
+      });
+    }
+
+    document.getElementById("gearForm").onsubmit = (e) => {
+      e.preventDefault();
+      const name = document.getElementById("name").value.trim();
+      const category = document.getElementById("category").value;
+      const rate = Math.max(1, Number(document.getElementById("rate").value) || 10);
+      const deposit = Math.max(0, Number(document.getElementById("deposit").value) || 0);
+      const spot = document.getElementById("spot").value.trim() || "Campus";
+
+      gear.unshift({
+        id: Date.now(),
+        name,
+        category,
+        rate,
+        deposit,
+        spot,
+        rentedTo: "",
+        days: 2
+      });
+      saveGear();
+      e.target.reset();
+      document.getElementById("rate").value = "20";
+      document.getElementById("deposit").value = "80";
+      renderItems();
+      showToast(`Listed "${name}"`);
+    };
+
+    document.getElementById("search").oninput = (e) => {
+      searchQuery = e.target.value;
+      renderItems();
+    };
+
+    document.getElementById("statusFilter").onchange = (e) => {
+      statusFilter = e.target.value;
+      renderItems();
+    };
+
+    document.getElementById("resetBtn").onclick = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      gear = loadGear();
+      renderItems();
+      showToast("Demo data restored");
+    };
+
+    document.getElementById("exportBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(gear, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "campus-loop-listings.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Exported JSON backup");
+    };
+
+    renderChips();
+    renderItems();
+  </script>
+</body>
+</html>
